@@ -40,18 +40,54 @@
 <body class="bg-gray-900 text-gray-100 min-h-screen flex items-center justify-center p-4">
 
     <!-- Main Application Card -->
-    <div class="bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-2xl w-full max-w-md">
+    <div class="bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-2xl w-full max-w-lg">
         
         <!-- Header -->
-        <h1 class="text-3xl font-bold text-center text-blue-400 mb-6">
-            ISBN Genre Lookup
+        <h1 class="text-3xl font-bold text-center text-blue-400 mb-4">
+            ISBN Book Lookup
         </h1>
         <p class="text-center text-gray-400 mb-6">
-            Enter a 10 or 13-digit ISBN to find a book's details and genre.
+            Enter an ISBN manually or scan it from a book image.
         </p>
 
+        <!-- API Selector -->
+        <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-300 mb-2">
+                Choose Data Source
+            </label>
+            <div class="flex flex-wrap gap-4 bg-gray-700 p-3 rounded-lg">
+                
+                <!-- Google Books Option -->
+                <div class="flex items-center">
+                    <input type="radio" id="source-google" name="api-source" value="google" checked
+                           class="h-4 w-4 text-blue-500 border-gray-600 focus:ring-blue-500">
+                    <label for="source-google" class="ml-2 text-gray-300 font-medium cursor-pointer">
+                        Google Books API
+                    </label>
+                </div>
+                
+                <!-- Open Library Option -->
+                <div class="flex items-center">
+                    <input type="radio" id="source-openlibrary" name="api-source" value="openlibrary"
+                           class="h-4 w-4 text-blue-500 border-gray-600 focus:ring-blue-500">
+                    <label for="source-openlibrary" class="ml-2 text-gray-300 font-medium cursor-pointer">
+                        Open Library API
+                    </label>
+                </div>
+
+                <!-- Library of Congress Option -->
+                <div class="flex items-center">
+                    <input type="radio" id="source-loc" name="api-source" value="loc"
+                           class="h-4 w-4 text-blue-500 border-gray-600 focus:ring-blue-500">
+                    <label for="source-loc" class="ml-2 text-gray-300 font-medium cursor-pointer">
+                        Library of Congress
+                    </label>
+                </div>
+            </div>
+        </div>
+
         <!-- ISBN Input Form -->
-        <form id="isbn-form" class="space-y-4">
+        <form id="isbn-form" class="space-y-4 mb-8">
             <div>
                 <label for="isbn-input" class="block text-sm font-medium text-gray-300 mb-2">
                     ISBN Number
@@ -69,6 +105,29 @@
             </button>
         </form>
 
+        <!-- Image Scan / OCR Section -->
+        <div class="mt-8 pt-4 border-t border-gray-700">
+            <h2 class="text-xl font-semibold text-gray-300 mb-4 flex items-center justify-between">
+                Scan ISBN from Camera or Image
+                <span class="text-sm font-normal text-gray-500"></span>
+            </h2>
+            <div id="scan-area" class="space-y-4">
+                <!-- MODIFIED: Added capture="environment" to allow camera access on mobile devices -->
+                <input type="file" id="image-input" accept="image/jpeg,image/png,image/webp" capture="environment"
+                       class="w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-gray-600 file:text-white hover:file:bg-gray-700 cursor-pointer">
+                
+                <div id="image-preview-container" class="hidden text-center mt-4">
+                    <img id="image-preview" class="max-w-xs max-h-48 w-full mx-auto rounded-lg shadow-lg border-2 border-gray-600 object-contain">
+                </div>
+
+                <button type="button" id="scan-btn-ocr"
+                        class="w-full bg-blue-500 text-white font-semibold py-3 px-6 rounded-lg shadow-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed">
+                    Extract ISBN from Image
+                </button>
+            </div>
+        </div>
+
+
         <!-- Loading Spinner -->
         <div id="loader" class="hidden flex justify-center items-center mt-8">
             <div class="spinner"></div>
@@ -81,6 +140,9 @@
 
         <!-- Results Display Area -->
         <div id="results" class="hidden mt-8 text-center fade-in">
+            <!-- Source Tag -->
+            <p id="source-tag" class="text-xs text-blue-400 mb-3"></p>
+
             <!-- Book Cover -->
             <img id="book-cover" src="" alt="Book Cover"
                  class="w-32 h-48 mx-auto rounded-lg shadow-lg mb-6 object-cover bg-gray-700 border-2 border-gray-700"
@@ -89,16 +151,34 @@
             <!-- Book Details -->
             <h2 id="book-title" class="text-2xl font-bold text-white mb-2"></h2>
             <p id="book-author" class="text-lg text-gray-300 mb-4"></p>
-            <div class="flex justify-center">
-                <p id="book-genre" class="text-md font-medium bg-blue-700 text-blue-100 px-4 py-1 rounded-full inline-block"></p>
+            
+            <!-- Description -->
+            <div class="mt-4 mb-4 text-left p-4 bg-gray-700 rounded-xl shadow-inner max-h-48 overflow-y-auto">
+                <h3 class="text-sm font-semibold text-gray-300 mb-2">Description</h3>
+                <p id="book-description" class="text-sm text-gray-300 italic text-justify">
+                    <!-- Description content goes here -->
+                </p>
             </div>
+
+            <!-- All Categories (Unified) -->
+            <div class="flex justify-center mt-4">
+                <p id="book-classification" class="text-md font-medium bg-blue-700 text-blue-100 px-4 py-1 rounded-full inline-block max-w-full">
+                    <!-- All categories separated by '/' go here -->
+                </p>
+            </div>
+            
         </div>
 
     </div>
 
     <!-- JavaScript Logic -->
     <script>
-        // --- Get DOM Elements ---
+        // --- Global Constants and Elements ---
+        const API_URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
+        const OCR_MODEL = 'gemini-2.5-flash-preview-09-2025';
+        const API_KEY = ""; // Placeholder for the system-provided key
+
+        // --- Get DOM Elements (Existing) ---
         const isbnForm = document.getElementById('isbn-form');
         const isbnInput = document.getElementById('isbn-input');
         const searchBtn = document.getElementById('search-btn');
@@ -110,46 +190,229 @@
         const bookCover = document.getElementById('book-cover');
         const bookTitle = document.getElementById('book-title');
         const bookAuthor = document.getElementById('book-author');
-        const bookGenre = document.getElementById('book-genre');
+        const bookDescription = document.getElementById('book-description');
+        const bookClassification = document.getElementById('book-classification');
+        const sourceTag = document.getElementById('source-tag');
+        
+        // --- Get DOM Elements (New for OCR) ---
+        const imageInput = document.getElementById('image-input');
+        const scanBtnOcr = document.getElementById('scan-btn-ocr');
+        const imagePreviewContainer = document.getElementById('image-preview-container');
+        const imagePreview = document.getElementById('image-preview');
 
-        // --- Add Form Submit Listener ---
+
+        // --- Event Listeners ---
         isbnForm.addEventListener('submit', handleSearch);
+        scanBtnOcr.addEventListener('click', handleOcrScan);
+        imageInput.addEventListener('change', handleImagePreview);
+
 
         /**
-         * Handles the form submission event.
-         * @param {Event} e - The form submission event.
+         * Shows a preview of the selected image and enables the scan button.
+         * @param {Event} e - The file input change event.
          */
-        async function handleSearch(e) {
-            e.preventDefault(); // Prevent default form submission
-            
-            // 1. Clean and validate ISBN
-            const isbn = isbnInput.value.trim().replace(/-/g, '');
-            if (!isValidISBN(isbn)) {
-                displayError('Please enter a valid 10 or 13-digit ISBN.');
+        function handleImagePreview(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    imagePreview.src = event.target.result;
+                    imagePreviewContainer.classList.remove('hidden');
+                    scanBtnOcr.disabled = false;
+                };
+                reader.readAsDataURL(file);
+            } else {
+                imagePreviewContainer.classList.add('hidden');
+                scanBtnOcr.disabled = true;
+            }
+            // Clear previous errors when a new file is selected
+            errorMsg.classList.add('hidden');
+        }
+
+        /**
+         * Handles the OCR scan process using the Gemini Vision API.
+         */
+        async function handleOcrScan() {
+            const file = imageInput.files[0];
+            if (!file) {
+                displayError('Please select an image file to scan.');
                 return;
             }
 
-            // 2. Set UI to loading state
             setLoadingState(true);
-
-            // 3. Fetch book data
+            
             try {
-                const bookData = await fetchBookData(isbn);
-                displayResults(bookData);
+                // 1. Convert image to Base64
+                const base64Image = await fileToBase64(file);
+                
+                // 2. Call Gemini API for OCR
+                const extractedText = await scanISBNFromImage(base64Image, file.type);
+                
+                // 3. Process the result
+                const isbnMatch = extractedText.match(/\d{13}/); 
+                
+                if (isbnMatch) {
+                    const isbn = isbnMatch[0];
+                    isbnInput.value = isbn; // Populate the main ISBN input field
+                    
+                    // 4. Immediately trigger the book search with the extracted ISBN
+                    await fetchAndDisplayBookData(isbn);
+                } else {
+                    throw new Error("Could not reliably extract a 13-digit ISBN. Please try a clearer image.");
+                }
+
             } catch (error) {
+                console.error("OCR Scan Error:", error); 
                 displayError(error.message);
             } finally {
-                // 4. Restore UI from loading state
                 setLoadingState(false);
             }
         }
 
         /**
-         * Fetches book data from the Google Books API.
-         * @param {string} isbn - The cleaned ISBN string.
-         * @returns {Promise<object>} - A promise that resolves to the book data.
+         * Converts a File object to a Base64 string for API submission.
+         * @param {File} file - The image file object.
+         * @returns {Promise<string>} - Base64 encoded data string.
          */
-        async function fetchBookData(isbn) {
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    // Remove the MIME type prefix (e.g., "data:image/png;base64,")
+                    const base64String = reader.result.split(',')[1]; 
+                    resolve(base64String);
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+        
+        /**
+         * Calls the Gemini API to extract text (ISBN) from an image.
+         * @param {string} base64Data - Base64 encoded image data.
+         * @param {string} mimeType - The image MIME type (e.g., 'image/jpeg').
+         * @returns {Promise<string>} - The extracted text from the model.
+         */
+        async function scanISBNFromImage(base64Data, mimeType) {
+            const systemPrompt = "Analyze this image of a book cover or back cover. Your sole output must be the 13-digit ISBN number found in the image. If no 13-digit ISBN is present, output 'NOT FOUND'. Do not include any other text, explanation, or markdown formatting.";
+            const apiUrl = `${API_URL_BASE}${OCR_MODEL}:generateContent?key=${API_KEY}`;
+            const userPrompt = "Find the ISBN.";
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [
+                        { text: userPrompt },
+                        {
+                            inlineData: {
+                                mimeType: mimeType,
+                                data: base64Data
+                            }
+                        }
+                    ]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            let lastError;
+            // Implement simple exponential backoff for retries
+            for (let i = 0; i < 3; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        lastError = `API Request failed with status: ${response.status}`;
+                        // Retry for server errors or rate limiting
+                        if (response.status >= 500 || response.status === 429) {
+                            await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
+                            continue;
+                        }
+                        throw new Error(lastError);
+                    }
+
+                    const result = await response.json();
+                    const text = result.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+
+                    if (!text) {
+                        throw new Error('Vision API returned an empty response.');
+                    }
+                    return text;
+
+                } catch (error) {
+                    lastError = error.message;
+                    // For network errors or unexpected parsing errors, wait and retry
+                    await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
+                }
+            }
+            throw new Error(`Failed to communicate with OCR service after multiple retries: ${lastError}`);
+        }
+        
+        /**
+         * Handles the form submission event (manual text entry).
+         * @param {Event} e - The form submission event.
+         */
+        async function handleSearch(e) {
+            e.preventDefault(); // Prevent default form submission
+            
+            const isbn = isbnInput.value.trim().replace(/-/g, '');
+            if (!isValidISBN(isbn)) {
+                displayError('Please enter a valid 10 or 13-digit ISBN.');
+                return;
+            }
+            
+            await fetchAndDisplayBookData(isbn);
+        }
+
+        /**
+         * Centralized function to fetch and display book data, used by both manual and OCR input.
+         * @param {string} isbn - The cleaned ISBN string.
+         */
+        async function fetchAndDisplayBookData(isbn) {
+             // Get selected API source
+            const selectedSource = document.querySelector('input[name="api-source"]:checked').value;
+
+            setLoadingState(true);
+
+            try {
+                const bookData = await fetchBookData(isbn, selectedSource);
+                displayResults(bookData);
+            } catch (error) {
+                // Log the full error to the console for debugging
+                console.error("Fetch Error:", error); 
+                displayError(error.message);
+            } finally {
+                setLoadingState(false);
+            }
+        }
+
+
+        /**
+         * Fetches book data using the appropriate API based on the source.
+         * @param {string} isbn - The cleaned ISBN string.
+         * @param {string} source - 'google', 'openlibrary', or 'loc'.
+         * @returns {Promise<object>} - A promise that resolves to the standardized book data object.
+         */
+        async function fetchBookData(isbn, source) {
+            if (source === 'google') {
+                return fetchFromGoogleBooks(isbn);
+            } else if (source === 'openlibrary') {
+                return fetchFromOpenLibrary(isbn);
+            } else if (source === 'loc') {
+                return fetchFromLibraryOfCongress(isbn); 
+            }
+            throw new Error('Invalid API source selected.');
+        }
+
+        /**
+         * Fetches and maps data from the Google Books API.
+         */
+        async function fetchFromGoogleBooks(isbn) {
             const apiUrl = `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`;
             
             const response = await fetch(apiUrl);
@@ -160,36 +423,129 @@
             
             const data = await response.json();
             
-            // Check if any books were found
             if (!data.items || data.items.length === 0) {
-                throw new Error(`No book found for ISBN: ${isbn}.`);
+                throw new Error(`No book found for ISBN: ${isbn} using Google Books.`);
             }
             
-            // Extract relevant info from the first result
             const book = data.items[0].volumeInfo;
+            const categories = book.categories || []; 
             
             return {
                 title: book.title || 'Title not available',
                 authors: book.authors ? book.authors.join(', ') : 'Author not available',
-                // Google Books uses "categories", which is the closest to "genre"
-                genre: book.categories ? book.categories[0] : 'Genre not available',
-                cover: book.imageLinks?.thumbnail || 'https://placehold.co/128x192/374151/9ca3af?text=No+Cover'
+                description: book.description || 'Description not available', 
+                allCategories: categories.length > 0 ? categories.join(' / ') : 'Classification not available',
+                cover: book.imageLinks?.thumbnail || 'https://placehold.co/128x192/374151/9ca3af?text=No+Cover',
+                source: 'Google Books API'
             };
         }
+
+        /**
+         * Fetches and maps data from the Open Library API.
+         */
+        async function fetchFromOpenLibrary(isbn) {
+            // Uses the bibkeys endpoint for ISBN lookup with full data command
+            const apiUrl = `https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`;
+            
+            const response = await fetch(apiUrl);
+            
+            if (!response.ok) {
+                throw new Error('Network error. Could not connect to Open Library API.');
+            }
+            
+            const data = await response.json();
+            const key = `ISBN:${isbn}`;
+
+            if (!data[key]) {
+                throw new Error(`No book found for ISBN: ${isbn} using Open Library.`);
+            }
+            
+            const book = data[key];
+            
+            const authors = book.authors ? book.authors.map(a => a.name).join(', ') : 'Author not available';
+            const categories = book.subjects ? book.subjects.map(s => s.name) : [];
+
+            // Open Library uses different image formats, defaulting to medium size if available
+            const coverUrl = book.cover?.medium || 'https://placehold.co/128x192/374151/9ca3af?text=No+Cover';
+            
+            return {
+                title: book.title || 'Title not available',
+                authors: authors,
+                // Description is often missing or in a separate API call for Open Library.
+                description: 'Description not reliably available from this Open Library endpoint.', 
+                allCategories: categories.length > 0 ? categories.join(' / ') : 'Classification not available',
+                cover: coverUrl,
+                source: 'Open Library API'
+            };
+        }
+
+        /**
+         * Fetches and maps data from the Library of Congress API (using their JSON search).
+         */
+        async function fetchFromLibraryOfCongress(isbn) {
+            // LC's simple search endpoint that provides JSON data
+            const apiUrl = `https://www.loc.gov/books/?fo=json&q=isbn:${isbn}`;
+            
+            const response = await fetch(apiUrl);
+            
+            if (!response.ok) {
+                throw new Error('Network error. Could not connect to Library of Congress.');
+            }
+            
+            const data = await response.json();
+            
+            // LC JSON response structure: data.content.results is the array of records
+            if (!data.content?.results || data.content.results.length === 0) {
+                throw new Error(`No book found for ISBN: ${isbn} using Library of Congress.`);
+            }
+            
+            const book = data.content.results[0];
+            
+            // Extracting and cleaning up data fields
+            const title = book.title || 'Title not available';
+            const authors = book.author || 'Author not available'; 
+            
+            // LC categories are often detailed subject headings (Array of strings). Ensure it's an array.
+            let categories = book.subject || []; 
+            if (typeof categories === 'string') {
+                categories = [categories]; 
+            }
+            
+            // LoC provides a summary property for description.
+            const description = book.description?.[0] || 'Description not available from Library of Congress.';
+
+            // LoC JSON structure doesn't easily provide a direct cover image link.
+            const coverUrl = 'https://placehold.co/128x192/374151/9ca3af?text=LOC+No+Cover';
+            
+            return {
+                // Basic cleanup for titles (remove trailing colon/slash which are common in catalog data)
+                title: title.replace(/[:\/]$/, '').trim(), 
+                // Basic cleanup for authors (remove trailing comma which is common in catalog data)
+                authors: authors.replace(/,$/g, '').trim() || 'Author not available',
+                description: description, 
+                allCategories: categories.length > 0 ? categories.join(' / ') : 'Classification not available',
+                cover: coverUrl,
+                source: 'Library of Congress'
+            };
+        }
+
 
         /**
          * Displays the fetched book results in the UI.
          * @param {object} book - The extracted book data object.
          */
         function displayResults(book) {
+            sourceTag.textContent = `Data Source: ${book.source}`;
             bookTitle.textContent = book.title;
             bookAuthor.textContent = `By ${book.authors}`;
-            bookGenre.textContent = book.genre;
+            bookDescription.textContent = book.description;
+            bookClassification.textContent = book.allCategories;
+            
             bookCover.src = book.cover;
             bookCover.alt = `Cover of ${book.title}`;
             
             results.classList.remove('hidden');
-            errorMsg.classList.add('hidden'); // Hide any previous errors
+            errorMsg.classList.add('hidden'); 
         }
 
         /**
@@ -199,7 +555,7 @@
         function displayError(message) {
             errorMsg.textContent = message;
             errorMsg.classList.remove('hidden');
-            results.classList.add('hidden'); // Hide any previous results
+            results.classList.add('hidden'); 
         }
 
         /**
@@ -207,14 +563,19 @@
          * @param {boolean} isLoading - True to show loader, false to hide.
          */
         function setLoadingState(isLoading) {
+            // Main search button
+            searchBtn.disabled = isLoading;
+            // OCR scan button
+            scanBtnOcr.disabled = isLoading || !imageInput.files[0]; 
+            // Input field
+            isbnInput.disabled = isLoading;
+
             if (isLoading) {
                 loader.classList.remove('hidden');
-                searchBtn.disabled = true;
                 results.classList.add('hidden');
                 errorMsg.classList.add('hidden');
             } else {
                 loader.classList.add('hidden');
-                searchBtn.disabled = false;
             }
         }
 
@@ -225,11 +586,14 @@
          */
         function isValidISBN(isbn) {
             // Simple regex to check for 10 digits (possibly ending in X) or 13 digits.
+            // Note: OCR output is expected to be 13 digits, but this allows flexibility.
             const isbnRegex = /^(?:\d{9}[\dXx]|\d{13})$/;
             return isbnRegex.test(isbn);
         }
 
+        // Initialize button state
+        scanBtnOcr.disabled = true;
+
     </script>
 </body>
 </html>
-
